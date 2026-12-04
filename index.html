@@ -1,0 +1,122 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Casa</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#0f766e">
+<style>
+:root{--bg:#eef1f4;--c:#fff;--t:#0f172a;--m:#64748b;--p:#0f766e;--g:#16a34a;--o:#b45309;--r:#dc2626;--s:#eef1f4;--b:#dbe1e8}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1117;--c:#161d26;--t:#e6edf3;--m:#8b98a8;--s:#1f2933;--b:#2b3744}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 100px}
+header{background:var(--c);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+h1{font-size:20px;margin:0}small,.m{color:var(--m)}main{padding:10px;display:grid;gap:10px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:14px;padding:14px}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big{font-size:22px;font-weight:700}
+.g{color:var(--g)}.o{color:var(--o)}.r{color:var(--r)}
+button,input,select{font:inherit;color:var(--t)}input,select{width:100%;padding:11px;border:1px solid var(--b);border-radius:10px;background:var(--s)}
+button{border:1px solid var(--b);background:var(--s);border-radius:10px;padding:10px 14px;cursor:pointer}.pri{background:var(--p);color:#fff;border:0;font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--c);border-top:1px solid var(--b);display:flex;justify-content:space-around;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+nav button{border:0;background:none;font-size:12px;color:var(--m)}nav button.on{color:var(--p);font-weight:700}
+#fab{width:54px;height:54px;border-radius:50%;background:var(--p);color:#fff;font-size:30px;padding:0;margin-top:-26px;border:4px solid var(--c)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal b{font-size:12px;color:var(--m)}
+.d{background:var(--s);border:1px solid var(--b);border-radius:9px;padding:6px 0;font-size:13px;min-height:44px}.d i{display:block;font-style:normal;font-size:11px;font-weight:700}.d.sel{outline:2px solid var(--p);background:#ccfbf1;color:#0f172a}
+.chip{display:inline-block;border-radius:99px;padding:1px 8px;font-size:12px;color:#fff}
+.mv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--b)}
+#sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;z-index:20}#sheet.on{display:flex}
+#sheet>div{background:var(--c);width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px;display:grid;gap:10px}
+label{font-size:12px;color:var(--m);display:grid;gap:3px}.tg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tg .on{background:var(--p);color:#fff}
+.bar{height:8px;border-radius:4px;background:var(--p)}
+</style></head><body><div id="app"></div><div id="sheet"></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,onSnapshot,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// 1) PEGA AQUÍ LA CONFIGURACIÓN DE TU PROYECTO FIREBASE
+const cfg={apiKey:"AIzaSyCfNOL7sHD1zLKc1bYCLmQFjPWX-B3u8lo",authDomain:"registro-gastos-4ed94.firebaseapp.com",projectId:"registro-gastos-4ed94",appId:"1:1036381452468:web:d96e023b4482273391ffe1"};
+const fb=initializeApp(cfg),auth=getAuth(fb),db=getFirestore(fb);
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const pd=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
+const mx=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0});
+const CATS=['Vivienda','Comida','Transporte','Servicios','Salud','Ocio','Sueldo','Otros'];
+const COL=['#0f766e','#7c3aed','#db2777','#2563eb','#ca8a04'];
+const S={user:null,hid:null,h:null,movs:[],view:'cal',mo:new Date(),sel:iso(new Date()),E:[],B:[],SM:[],unsubs:[]};
+S.mo.setDate(1);
+const today=()=>iso(new Date());
+const cush=()=>S.h?.cushion??5000;
+const who=u=>{const ids=Object.keys(S.h?.members||{});return COL[Math.max(0,ids.indexOf(u))%COL.length]};
+const chip=m=>`<span class="chip" style="background:${who(m.by)}">${(m.byName||'?').split(' ')[0]}</span>`;
+const cls=b=>b<0?'r':b<cush()?'o':'g';
+
+function compute(){
+ const end=iso(new Date(Date.now()+730*864e5)),E=[];
+ for(const m of S.movs){const a=(m.type=='in'?1:-1)*m.amount,b=pd(m.date);let d=b,k=0;
+  while(1){const s=iso(d);if(s>end)break;E.push({d:s,a,m});
+   if(m.repeat=='monthly'){k++;d=new Date(b.getFullYear(),b.getMonth()+k,1);d.setDate(Math.min(b.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}
+   else if(m.repeat=='weekly')d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+7);else break}}
+ S.E=E;const net={};let b=0;const t=today();
+ E.forEach(e=>{if(e.d<t)b+=e.a;else net[e.d]=(net[e.d]||0)+e.a});
+ S.B=[];for(let i=0;i<730;i++){const s=iso(new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()+i));b+=net[s]||0;S.B.push([s,b])}
+ S.SM=[];let mn=Infinity;for(let i=729;i>=0;i--){mn=Math.min(mn,S.B[i][1]);S.SM[i]=mn}}
+const bal=s=>S.E.reduce((x,e)=>e.d<=s?x+e.a:x,0);
+
+function head(t){return`<header><div><h1>${t}</h1><small>${S.h?.name||''} · ${S.user.displayName}</small></div><button data-a="cfg">⚙️</button></header>`}
+function mon(){const y=S.mo.getFullYear(),m=S.mo.getMonth();return`<div class="card row"><button data-a="pm">‹</button><b>${S.mo.toLocaleDateString('es-MX',{month:'long',year:'numeric'})}</b><button data-a="nm">›</button></div>`}
+function dayList(evs){return evs.length?evs.map(e=>`<div class="mv"><span>${e.m.concept} ${chip(e.m)}<br><small>${e.m.cat}${e.m.repeat!='none'?' · 🔁':''}</small></span><b class="${e.a<0?'r':'g'}">${mx(e.a)}</b></div>`).join(''):'<p class="m">Sin movimientos.</p>'}
+
+function render(){
+ if(!S.user){$('#app').innerHTML=`<main><div class="card" style="margin-top:20vh;text-align:center"><h1>🏠 Casa</h1><p class="m">Finanzas del hogar, juntos y en tiempo real.</p><button class="pri" data-a="login">Entrar con Google</button></div></main>`;return}
+ if(!S.hid){$('#app').innerHTML=`${head('Bienvenido').replace('<button data-a="cfg">⚙️</button>','<button data-a="out">Salir</button>')}<main><div class="card"><b>Crear un hogar</b><label>Nombre<input id="hn" placeholder="Ej. Casa de Mario y Ana"></label><br><button class="pri" data-a="mk">Crear</button></div><div class="card"><b>Unirme a un hogar</b><label>Código de invitación<input id="hc"></label><br><button class="pri" data-a="jn">Unirme</button></div></main>`;return}
+ compute();const t=today(),V=S.view;let h='';
+ const ym=`${S.mo.getFullYear()}-${pad(S.mo.getMonth()+1)}`,mE=S.E.filter(e=>e.d.startsWith(ym));
+ if(V=='cal'){
+  const first=(S.mo.getDay()+6)%7,n=new Date(S.mo.getFullYear(),S.mo.getMonth()+1,0).getDate();
+  let cells='LMMJVSD'.split('').map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(first);
+  for(let i=1;i<=n;i++){const s=`${ym}-${pad(i)}`,b=bal(s);cells+=`<div class="d ${s==S.sel?'sel':''}" data-a="day" data-d="${s}">${i}<i class="${cls(b)}">${(b/1000).toFixed(1)}k</i></div>`}
+  const de=S.E.filter(e=>e.d==S.sel),prev=bal(iso(new Date(pd(S.sel).getTime()-864e5)));
+  h=`${head('Calendario')}<main><div class="g2"><div class="card"><small>Disponible hoy</small><div class="big">${mx(bal(t))}</div></div><div class="card"><small>Fin de mes</small><div class="big">${mx(bal(`${ym}-${pad(n)}`))}</div></div></div>${mon()}<div class="card"><div class="cal">${cells}</div></div><div class="card"><b>${pd(S.sel).toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'})}</b><div class="row"><small>Saldo al iniciar</small><b>${mx(prev)}</b></div>${dayList(de)}<div class="row"><small>Saldo al cierre</small><b class="big ${cls(bal(S.sel))}">${mx(bal(S.sel))}</b></div></div></main>`}
+ if(V=='mov'){const l=mE.sort((a,b)=>a.d<b.d?-1:1).map(e=>`<div class="mv" data-a="del" data-id="${e.m.id}"><span>${e.m.concept} ${chip(e.m)}<br><small>${e.d} · ${e.m.cat}${e.m.repeat!='none'?' · 🔁':''}</small></span><b class="${e.a<0?'r':'g'}">${mx(e.a)}</b></div>`).join('');
+  h=`${head('Movimientos')}<main>${mon()}<div class="card">${l||'<p class="m">Sin movimientos en el mes.</p>'}<small class="m">Toca uno para eliminarlo.</small></div></main>`}
+ if(V=='res'){const P={},C={};let i=0,g=0;
+  mE.forEach(e=>{const p=P[e.m.byName]??={in:0,out:0,u:e.m.by};if(e.a>0){p.in+=e.a;i+=e.a}else{p.out-=e.a;g-=e.a;C[e.m.cat]=(C[e.m.cat]||0)-e.a}});
+  const per=Object.entries(P).map(([n,p])=>`<div class="mv"><span>${chip({by:p.u,byName:n})}</span><span class="g">+${mx(p.in)}</span><span class="r">−${mx(p.out)}</span></div>`).join('')||'<p class="m">Sin datos.</p>';
+  const cat=Object.entries(C).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div><div class="row"><span>${c}</span><b>${mx(v)}</b></div><div class="bar" style="width:${v/g*100}%"></div></div>`).join('')||'<p class="m">Sin gastos este mes.</p>';
+  h=`${head('Resumen')}<main>${mon()}<div class="g2"><div class="card"><small>Ingresos</small><div class="big g">+${mx(i)}</div></div><div class="card"><small>Gastos</small><div class="big r">−${mx(g)}</div></div></div><div class="card"><b>Quién aportó y gastó</b>${per}</div><div class="card" style="display:grid;gap:8px"><b>Gastos por categoría</b>${cat}</div></main>`}
+ if(V=='pro'){const lo=S.B.reduce((a,b)=>b[1]<a[1]?b:a);
+  h=`${head('Proyección')}<main><div class="card row"><div><small>DÍA MÁS BAJO</small><br><b>${lo[0]}</b></div><b class="big ${cls(lo[1])}">${mx(lo[1])}</b></div><div class="card" style="display:grid;gap:10px"><div class="g2"><label>Monto<input id="pa" type="number" inputmode="decimal" placeholder="Ej. 3000"></label><label>Fecha<input id="pf" type="date" value="${t}"></label></div><div id="pr" class="card">Escribe un monto y te digo si puedes hacerlo y cuándo.</div></div></main>`}
+ const nb=(v,i,l)=>`<button class="${V==v?'on':''}" data-a="v" data-v="${v}">${i}<br>${l}</button>`;
+ $('#app').innerHTML=h+`<nav>${nb('cal','📅','Calendario')}${nb('mov','☰','Movimientos')}<button id="fab" data-a="add">+</button>${nb('res','📊','Resumen')}${nb('pro','📈','Proyección')}</nav>`}
+
+function proj(){const a=+$('#pa').value,f=$('#pf').value,o=$('#pr');if(!a||!f){o.textContent='Escribe un monto y te digo si puedes hacerlo y cuándo.';return}
+ let i=Math.max(0,S.B.findIndex(x=>x[0]>=f));if(i<0)i=0;const ok=j=>S.SM[j]-a>=cush();
+ if(ok(i))o.innerHTML=`<b class="g">✅ Sí puedes.</b><br>Tu saldo más bajo después sería ${mx(S.SM[i]-a)}.`;
+ else{let j=i;while(j<730&&!ok(j))j++;o.innerHTML=j<730?`<b class="o">⚠️ Ese día no conviene.</b><br>Podrías hacerlo desde el <b>${S.B[j][0]}</b> sin bajar de tu colchón (${mx(cush())}).`:`<b class="r">❌ No alcanza</b> en los próximos 2 años con tus movimientos actuales.`}}
+
+function sheet(html){const s=$('#sheet');s.innerHTML=html?`<div>${html}</div>`:'';s.classList.toggle('on',!!html)}
+function form(){let tp='out';sheet(`<b>Nuevo movimiento</b><div class="tg"><button class="on" data-a="tp" data-t="out">Gasto</button><button data-a="tp" data-t="in">Ingreso</button></div><label>Concepto<input id="fc" placeholder="Ej. Gasolina"></label><div class="g2"><label>Monto (MXN)<input id="fa" type="number" inputmode="decimal"></label><label>Fecha<input id="fd" type="date" value="${S.sel}"></label></div><div class="g2"><label>Categoría<select id="fk">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label><label>Repetir<select id="fr"><option value="none">No se repite</option><option value="monthly">Cada mes</option><option value="weekly">Cada semana</option></select></label></div><button class="pri" data-a="save">Guardar</button><button data-a="x">Cancelar</button>`)}
+let TP='out';
+
+document.addEventListener('click',async ev=>{const el=ev.target.closest('[data-a]');if(!el)return;const a=el.dataset.a;
+ try{
+ if(a=='login')await signInWithPopup(auth,new GoogleAuthProvider());
+ if(a=='out'){sheet();await signOut(auth)}
+ if(a=='v'){S.view=el.dataset.v;render()}
+ if(a=='pm'||a=='nm'){S.mo.setMonth(S.mo.getMonth()+(a=='nm'?1:-1));render()}
+ if(a=='day'){S.sel=el.dataset.d;render()}
+ if(a=='add'){TP='out';form()}
+ if(a=='x')sheet();
+ if(a=='tp'){TP=el.dataset.t;document.querySelectorAll('.tg button').forEach(b=>b.classList.toggle('on',b==el))}
+ if(a=='save'){const amount=+$('#fa').value,concept=$('#fc').value.trim();if(!amount||!concept)return alert('Falta concepto o monto');
+  await addDoc(collection(db,'households',S.hid,'movs'),{type:TP,concept,amount,date:$('#fd').value,cat:$('#fk').value,repeat:$('#fr').value,by:S.user.uid,byName:S.user.displayName,createdAt:serverTimestamp()});sheet()}
+ if(a=='del'&&confirm('¿Eliminar este movimiento (y sus repeticiones)?'))await deleteDoc(doc(db,'households',S.hid,'movs',el.dataset.id));
+ if(a=='mk'){const n=$('#hn').value.trim()||'Mi hogar',id=Math.random().toString(36).slice(2,10);
+  await setDoc(doc(db,'households',id),{name:n,cushion:5000,members:{[S.user.uid]:S.user.displayName}});await setDoc(doc(db,'users',S.user.uid),{hid:id});start(id)}
+ if(a=='jn'){const id=$('#hc').value.trim(),r=await getDoc(doc(db,'households',id));if(!r.exists())return alert('Código no válido');
+  await updateDoc(r.ref,{members:{...r.data().members,[S.user.uid]:S.user.displayName}});await setDoc(doc(db,'users',S.user.uid),{hid:id});start(id)}
+ if(a=='cfg')sheet(`<b>Ajustes</b><label>Código para invitar a tu pareja<input readonly value="${S.hid}" onclick="this.select()"></label><small>Miembros: ${Object.values(S.h.members).join(', ')}</small><label>Colchón (saldo mínimo deseado)<input id="cu" type="number" value="${cush()}"></label><button class="pri" data-a="cs">Guardar colchón</button><button data-a="out">Cerrar sesión</button><button data-a="x">Cerrar</button>`);
+ if(a=='cs'){await updateDoc(doc(db,'households',S.hid),{cushion:+$('#cu').value||0});sheet()}
+ }catch(e){alert(e.message)}});
+document.addEventListener('input',e=>{if(e.target.id=='pa'||e.target.id=='pf')proj()});
+
+function start(id){S.unsubs.forEach(u=>u());S.hid=id;
+ S.unsubs=[onSnapshot(doc(db,'households',id),d=>{S.h=d.data();render()}),
+  onSnapshot(collection(db,'households',id,'movs'),q=>{S.movs=q.docs.map(d=>({id:d.id,...d.data()}));render()})]}
+onAuthStateChanged(auth,async u=>{S.user=u;S.hid=null;S.unsubs.forEach(x=>x());
+ if(u){const r=await getDoc(doc(db,'users',u.uid));if(r.exists())start(r.data().hid)}render()});
+render();
+</script></body></html>
