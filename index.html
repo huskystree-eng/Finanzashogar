@@ -35,7 +35,7 @@ const pd=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
 const mx=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0});
 const CATS=['Alquiler','Luz','Gas','Agua','Internet','Expensas','Comida','Transporte','Salud','Ocio','Sueldo','Otros'];
 const COL=['#0f766e','#7c3aed','#db2777','#2563eb','#ca8a04'];
-const S={user:null,hid:null,h:null,movs:[],view:'cal',mo:new Date(),sel:iso(new Date()),E:[],B:[],SM:[],unsubs:[]};
+const S={user:null,hid:null,h:null,movs:[],view:'cal',mo:new Date(),sel:iso(new Date()),f:'all',E:[],B:[],SM:[],unsubs:[]};
 S.mo.setDate(1);
 const today=()=>iso(new Date());
 const cush=()=>S.h?.cushion??100000;
@@ -63,7 +63,8 @@ function render(){
  if(!S.user){$('#app').innerHTML=`<main><div class="card" style="margin-top:20vh;text-align:center"><h1>🏠 Casa</h1><p class="m">Finanzas del hogar, juntos y en tiempo real.</p><button class="pri" data-a="login">Entrar con Google</button></div></main>`;return}
  if(!S.hid){$('#app').innerHTML=`${head('Bienvenido').replace('<button data-a="cfg">⚙️</button>','<button data-a="out">Salir</button>')}<main><div class="card"><b>Crear un hogar</b><label>Nombre<input id="hn" placeholder="Ej. Casa de Mario y Ana"></label><br><button class="pri" data-a="mk">Crear</button></div><div class="card"><b>Unirme a un hogar</b><label>Código de invitación<input id="hc"></label><br><button class="pri" data-a="jn">Unirme</button></div></main>`;return}
  compute();const t=today(),V=S.view;let h='';
- const ym=`${S.mo.getFullYear()}-${pad(S.mo.getMonth()+1)}`,mE=S.E.filter(e=>e.d.startsWith(ym));
+ const ym=`${S.mo.getFullYear()}-${pad(S.mo.getMonth()+1)}`,mE=S.E.filter(e=>e.d.startsWith(ym)&&(S.f=='all'||e.m.by==S.f));
+ const mem=Object.entries(S.h.members),fb=`<div class="tg" style="grid-template-columns:repeat(${mem.length+1},1fr)"><button class="${S.f=='all'?'on':''}" data-a="fp" data-v="all">Todos</button>${mem.map(([u,n])=>`<button class="${S.f==u?'on':''}" data-a="fp" data-v="${u}">${n.split(' ')[0]}</button>`).join('')}</div>`;
  if(V=='cal'){
   const first=(S.mo.getDay()+6)%7,n=new Date(S.mo.getFullYear(),S.mo.getMonth()+1,0).getDate();
   let cells='LMMJVSD'.split('').map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(first);
@@ -71,20 +72,20 @@ function render(){
   const de=S.E.filter(e=>e.d==S.sel),prev=bal(iso(new Date(pd(S.sel).getTime()-864e5)));
   h=`${head('Calendario')}<main><div class="g2"><div class="card"><small>Disponible hoy</small><div class="big">${mx(bal(t))}</div></div><div class="card"><small>Fin de mes</small><div class="big">${mx(bal(`${ym}-${pad(n)}`))}</div></div></div>${mon()}<div class="card"><div class="cal">${cells}</div></div><div class="card"><b>${pd(S.sel).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</b><div class="row"><small>Saldo al iniciar</small><b>${mx(prev)}</b></div>${dayList(de)}<div class="row"><small>Saldo al cierre</small><b class="big ${cls(bal(S.sel))}">${mx(bal(S.sel))}</b></div></div></main>`}
  if(V=='mov'){const tg=`<div class="tg"><button class="${S.mt!='rec'?'on':''}" data-a="mt" data-v="mes">Mes</button><button class="${S.mt=='rec'?'on':''}" data-a="mt" data-v="rec">Fijos</button></div>`;
-  if(S.mt=='rec'){const R=S.movs.filter(m=>m.repeat&&m.repeat!='none').sort((x,y)=>x.type<y.type?1:-1),t=today();
+  if(S.mt=='rec'){const R=S.movs.filter(m=>m.repeat&&m.repeat!='none'&&(S.f=='all'||m.by==S.f)).sort((x,y)=>x.type<y.type?1:-1),t=today();
    let gi=0,go=0;
    const l=R.map(m=>{const paid=S.E.filter(e=>e.m.id==m.id&&e.d<=t).length,done=m.cuotas&&paid>=m.cuotas,f=m.repeat=='weekly'?4.33:1;
     if(!done){if(m.type=='in')gi+=m.amount*f;else go+=m.amount*f}
     const sub=(m.repeat=='weekly'?'Cada semana':'Cada mes, día '+pd(m.date).getDate())+' · '+m.cat+(m.cuotas?(done?' · ✅ Terminado':` · Pagadas ${paid} de ${m.cuotas} · restan ${mx((m.cuotas-paid)*m.amount)}`):'');
     return`<div class="mv" style="${done?'opacity:.5':''}"><span>${m.concept} ${chip(m)}<br><small>${sub}</small></span><span><b class="${m.type=='in'?'g':'r'}">${mx(m.amount)}</b> <button data-a="ed" data-id="${m.id}">✏️</button> <button data-a="del" data-id="${m.id}">🗑</button></span></div>`}).join('');
-   h=`${head('Movimientos')}<main>${tg}<div class="g2"><div class="card"><small>Gastos fijos por mes</small><div class="big r">${mx(go)}</div></div><div class="card"><small>Ingresos fijos por mes</small><div class="big g">${mx(gi)}</div></div></div><div class="card row"><small>Te quedan libres por mes</small><b class="${gi-go<0?'r':'g'}">${mx(gi-go)}</b></div><div class="card">${l||'<p class="m">Todavía no hay gastos fijos. Al agregar un movimiento elegí "Cada mes (gasto fijo)".</p>'}</div></main>`}
+   h=`${head('Movimientos')}<main>${tg}${fb}<div class="g2"><div class="card"><small>Gastos fijos por mes</small><div class="big r">${mx(go)}</div></div><div class="card"><small>Ingresos fijos por mes</small><div class="big g">${mx(gi)}</div></div></div><div class="card row"><small>Te quedan libres por mes</small><b class="${gi-go<0?'r':'g'}">${mx(gi-go)}</b></div><div class="card">${l||'<p class="m">Todavía no hay gastos fijos. Al agregar un movimiento elegí "Cada mes (gasto fijo)".</p>'}</div></main>`}
   else{const l=mE.sort((x,y)=>x.d<y.d?-1:1).map(e=>`<div class="mv" data-a="del" data-id="${e.m.id}"><span>${e.m.concept} ${chip(e.m)}<br><small>${e.d} · ${e.m.cat}${e.m.repeat!='none'?' · 🔁':''}</small></span><b class="${e.a<0?'r':'g'}">${mx(e.a)}</b></div>`).join('');
-   h=`${head('Movimientos')}<main>${tg}${mon()}<div class="card">${l||'<p class="m">Sin movimientos en el mes.</p>'}<small class="m">Tocá uno para eliminarlo.</small></div></main>`}}
+   h=`${head('Movimientos')}<main>${tg}${fb}${mon()}<div class="card">${l||'<p class="m">Sin movimientos en el mes.</p>'}<small class="m">Tocá uno para eliminarlo.</small></div></main>`}}
  if(V=='res'){const P={},C={};let i=0,g=0;
   mE.forEach(e=>{const p=P[e.m.byName]??={in:0,out:0,u:e.m.by};if(e.a>0){p.in+=e.a;i+=e.a}else{p.out-=e.a;g-=e.a;C[e.m.cat]=(C[e.m.cat]||0)-e.a}});
   const per=Object.entries(P).map(([n,p])=>`<div class="mv"><span>${chip({by:p.u,byName:n})}</span><span class="g">+${mx(p.in)}</span><span class="r">−${mx(p.out)}</span></div>`).join('')||'<p class="m">Sin datos.</p>';
   const cat=Object.entries(C).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div><div class="row"><span>${c}</span><b>${mx(v)}</b></div><div class="bar" style="width:${v/g*100}%"></div></div>`).join('')||'<p class="m">Sin gastos este mes.</p>';
-  h=`${head('Resumen')}<main>${mon()}<div class="g2"><div class="card"><small>Ingresos</small><div class="big g">+${mx(i)}</div></div><div class="card"><small>Gastos</small><div class="big r">−${mx(g)}</div></div></div><div class="card"><b>Quién aportó y gastó</b>${per}</div><div class="card" style="display:grid;gap:8px"><b>Gastos por categoría</b>${cat}</div></main>`}
+  h=`${head('Resumen')}<main>${fb}${mon()}<div class="g2"><div class="card"><small>Ingresos</small><div class="big g">+${mx(i)}</div></div><div class="card"><small>Gastos</small><div class="big r">−${mx(g)}</div></div></div><div class="card"><b>Quién aportó y gastó</b>${per}</div><div class="card" style="display:grid;gap:8px"><b>Gastos por categoría</b>${cat}</div></main>`}
  if(V=='pro'){const lo=S.B.reduce((a,b)=>b[1]<a[1]?b:a);
   h=`${head('Proyección')}<main><div class="card row"><div><small>DÍA MÁS BAJO</small><br><b>${lo[0]}</b></div><b class="big ${cls(lo[1])}">${mx(lo[1])}</b></div><div class="card" style="display:grid;gap:10px"><div class="g2"><label>Monto<input id="pa" type="number" inputmode="decimal" placeholder="Ej. 3000"></label><label>Fecha<input id="pf" type="date" value="${t}"></label></div><div id="pr" class="card">Escribe un monto y te digo si puedes hacerlo y cuándo.</div></div></main>`}
  const nb=(v,i,l)=>`<button class="${V==v?'on':''}" data-a="v" data-v="${v}">${i}<br>${l}</button>`;
@@ -111,6 +112,7 @@ document.addEventListener('click',async ev=>{const el=ev.target.closest('[data-a
  if(a=='tp'){TP=el.dataset.t;document.querySelectorAll('.tg button').forEach(b=>b.classList.toggle('on',b==el))}
  if(a=='save'){const amount=+$('#fa').value,concept=$('#fc').value.trim();if(!amount||!concept)return alert('Falta concepto o monto');
   await addDoc(collection(db,'households',S.hid,'movs'),{type:TP,concept,amount,date:$('#fd').value,cat:$('#fk').value,repeat:$('#fr').value,cuotas:$('#fr').value!='none'?(+$('#fq').value||0):0,by:S.user.uid,byName:S.user.displayName,createdAt:serverTimestamp()});sheet()}
+ if(a=='fp'){S.f=el.dataset.v;render()}
  if(a=='mt'){S.mt=el.dataset.v;render()}
  if(a=='ed'){const m=S.movs.find(x=>x.id==el.dataset.id),v=prompt('Nuevo monto para "'+m.concept+'" (aplica a todas las repeticiones)',m.amount);if(v&&+v>0)await updateDoc(doc(db,'households',S.hid,'movs',m.id),{amount:+v})}
  if(a=='del'&&confirm('¿Eliminar este movimiento (y sus repeticiones)?'))await deleteDoc(doc(db,'households',S.hid,'movs',el.dataset.id));
