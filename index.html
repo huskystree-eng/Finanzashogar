@@ -46,6 +46,7 @@ nav button.on{background:color-mix(in srgb,var(--p) 14%,transparent);border-radi
 body.hide .hn,body.hide .big,body.hide .hr b,body.hide .mv b,body.hide .mv .g,body.hide .mv .r{filter:blur(8px)}
 .toast{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);background:var(--t);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;z-index:50;animation:up .3s;white-space:nowrap}
 .cf{position:fixed;top:-30px;font-size:24px;z-index:60;animation:fall 2.4s linear forwards}@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+.s4 button{font-size:12.5px;padding:9px 2px}
 </style></head><body><div id="app"></div><div id="sheet"></div>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -119,8 +120,14 @@ function render(){
   const pe=S.E.filter(e=>e.d.startsWith(t.slice(0,7))&&e.a<0&&!paid(e)),pc=`<div class="card row"><span><small>Te falta pagar este mes</small><div class="big r">${mx(-pe.reduce((x,e)=>x+e.a,0))}</div></span><small style="text-align:right">${pe.length} pendiente${pe.length==1?'':'s'}<br>tocá ✓ al pagar</small></div>`;
   const de=S.E.filter(e=>e.d==S.sel),prev=bal(iso(new Date(pd(S.sel).getTime()-864e5)));
   h=`${head(greet())}<main><div class="hero"><div class="row"><small>Disponible hoy</small><span class="mood">${bal(t)<0?'😰 Cuenta en rojo':bal(t)<cush()?'😅 Ojo con los gastos':'😎 Todo en orden'}</span></div><div class="hn">${mx(bal(t))}</div><div class="hr"><div><small>Podés gastar por día</small><b>${mx(per)}</b></div><div><small>Hasta ${lim.slice(8)}/${lim.slice(5,7)}</small><b>${nx?'próximo cobro':'fin de mes'}</b></div><div><small>Fin de mes</small><b>${mx(bal(`${ym}-${pad(n)}`))}</b></div></div></div>${pc}${alH}${mon()}<div class="card"><div class="cal">${cells}</div></div><div class="card"><b>${pd(S.sel).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</b><div class="row"><small>Saldo al iniciar</small><b>${mx(prev)}</b></div>${dayList(de)}<div class="row"><small>Saldo al cierre</small><b class="big ${cls(bal(S.sel))}">${mx(bal(S.sel))}</b></div></div></main>`}
- if(V=='mov'){const tg=`<div class="tg" style="grid-template-columns:repeat(3,1fr)">${[['mes','Mes'],['rec','Fijos'],['sal','👥 Personas']].map(([k,l])=>`<button class="${(S.mt||'mes')==k?'on':''}" data-a="mt" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if(S.mt=='sal'){const all=S.pt=='all',PS={};
+ if(V=='mov'){const tg=`<div class="tg s4" style="grid-template-columns:repeat(4,1fr)">${[['mes','Mes'],['rec','Fijos'],['sue','💰 Sueldos'],['sal','👥 Personas']].map(([k,l])=>`<button class="${(S.mt||'mes')==k?'on':''}" data-a="mt" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if(S.mt=='sue'){const SE=S.E.filter(e=>e.d.startsWith(ym)&&e.m.type=='in'&&e.m.cat=='Sueldo').sort((x,y)=>x.d<y.d?-1:1),PS={};
+   SE.forEach(e=>{const p=PS[e.m.by]??={n:e.m.byName,got:0,left:0};if(e.d<=t)p.got+=e.a;else p.left+=e.a});
+   const V2=Object.values(PS),tg_=V2.reduce((x,p)=>x+p.got,0),tl=V2.reduce((x,p)=>x+p.left,0),
+   pcs=Object.entries(PS).map(([u,p])=>{const sm=p.got+p.left,pc=sm?Math.round(p.got/sm*100):0;return`<div class="card" style="display:grid;gap:10px"><div class="row"><b>${chip({by:u,byName:p.n})}</b><small>Total del mes <b>${mx(sm)}</b></small></div><div class="g2"><div><small>✅ Ya cobró</small><div class="big g">${mx(p.got)}</div></div><div><small>⏳ Le falta cobrar</small><div class="big o">${mx(p.left)}</div></div></div><div class="bar" style="width:${pc}%"></div><small>${pc}% cobrado</small></div>`}).join(''),
+   sl=SE.map(e=>`<div class="mv" data-a="edit" data-id="${e.m.id}"><span class="mi">${ci('Sueldo')}<span>${chip(e.m)}<br><small>${e.d}${e.m.repeat!='none'?' · 🔁':''}</small></span></span><span style="text-align:right"><b class="g">${mx(e.a)}</b><br><small>${e.d<=t?'✅ Cobrado':'⏳ Falta cobrar'}</small></span></div>`).join('');
+   h=`${head('Movimientos')}<main>${tg}${mon()}<div class="hero"><small>Sueldos del mes</small><div class="hn">${mx(tg_+tl)}</div><div class="hr" style="grid-template-columns:1fr 1fr"><div><small>✅ Ya entró</small><b>${mx(tg_)}</b></div><div><small>⏳ Falta cobrar</small><b>${mx(tl)}</b></div></div></div>${pcs}<div class="card">${sl||'<p class="m">No hay sueldos este mes. Cargá un ingreso con categoría <b>Sueldo</b>.</p>'}</div></main>`}
+  else if(S.mt=='sal'){const all=S.pt=='all',PS={};
    S.E.filter(e=>e.d<=t&&(all||e.d.startsWith(ym))&&e.m.concept!='Ajuste de saldo').forEach(e=>{const p=PS[e.m.by]??={n:e.m.byName,inc:0,out:0,C:{}};if(e.a>0){if(e.m.cat=='Sueldo')p.inc+=e.a}else if(e.m.cat!='Ahorro'){p.out-=e.a;p.C[e.m.cat]=(p.C[e.m.cat]||0)-e.a}});
    const V2=Object.values(PS),tot=V2.reduce((x,p)=>x+p.out,0),ti=V2.reduce((x,p)=>x+p.inc,0),
    sw=`<div class="tg">${[['mes','Este mes'],['all','Total acumulado']].map(([k,l])=>`<button class="${(S.pt||'mes')==k?'on':''}" data-a="pt" data-v="${k}">${l}</button>`).join('')}</div>`,
