@@ -81,11 +81,11 @@ function compute(){
   while(1){const s=iso(d);if(s>end||(m.cuotas&&n>=m.cuotas))break;E.push({d:s,a:a*amt(m,s),m});n++;
    if(m.repeat=='monthly'){k++;d=new Date(b.getFullYear(),b.getMonth()+k,1);d.setDate(Math.min(b.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}
    else if(m.repeat=='weekly'||m.repeat=='biweekly')d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+(m.repeat=='weekly'?7:14));else break}}
- S.E=E;const net={};let b=0;const t=today();
- E.forEach(e=>{if(e.d<t)b+=e.a;else net[e.d]=(net[e.d]||0)+e.a});
+ E.forEach(e=>{const pa=e.m.paidAt?.[e.d];e.bd=paid(e)&&pa&&pa<e.d?pa:e.d});S.E=E;const net={};let b=0;const t=today();
+ E.forEach(e=>{if(e.bd<t)b+=e.a;else net[e.bd]=(net[e.bd]||0)+e.a});
  S.B=[];for(let i=0;i<730;i++){const s=iso(new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()+i));b+=net[s]||0;S.B.push([s,b])}
  S.SM=[];let mn=Infinity;for(let i=729;i>=0;i--){mn=Math.min(mn,S.B[i][1]);S.SM[i]=mn}}
-const bal=s=>S.E.reduce((x,e)=>e.d<=s?x+e.a:x,0);
+const bal=s=>S.E.reduce((x,e)=>e.bd<=s?x+e.a:x,0);
 
 const IC={cal:'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',chart:'<path d="M3 3v18h18M8 17v-7M13 17V6M18 17v-4"/>',trend:'<path d="m3 17 6-6 4 4 8-8M15 7h6v6"/>',plus:'<path d="M12 5v14M5 12h14"/>',check:'<path d="m5 12 5 5 9-10"/>',set:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',pen:'<path d="M17 3l4 4L8 20l-5 1 1-5z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'},
 ic=n=>`<svg viewBox="0 0 24 24">${IC[n]}</svg>`,
@@ -135,7 +135,7 @@ function render(){
    h=`${head('Movimientos')}<main>${tg}${sw}${all?'':mon()}<div class="hero"><small>Gastaron entre los dos ${all?'en total':'este mes'}, hasta hoy</small><div class="hn">${mx(tot)}</div><small>Sueldos cobrados: ${mx(ti)}</small></div>${pcs||'<div class="card"><p class="m">Todavía no hay movimientos hasta hoy.</p></div>'}<small class="m" style="text-align:center">No cuenta aportes a metas ni ajustes de saldo.</small></main>`}
   else if(S.mt=='rec'){const R=S.movs.filter(m=>m.repeat&&m.repeat!='none'&&(S.f=='all'||m.by==S.f)).sort((x,y)=>x.type<y.type?1:-1),t=today();
    let gi=0,go=0;
-   const l=R.map(m=>{const paid=S.E.filter(e=>e.m.id==m.id&&e.d<=t).length,done=m.cuotas&&paid>=m.cuotas,f={weekly:4.33,biweekly:2.17,quincenal:2}[m.repeat]||1;
+   const l=R.map(m=>{const paid=S.E.filter(e=>e.m.id==m.id&&(e.d<=t||(e.m.paidOn||[]).includes(e.d))).length,done=m.cuotas&&paid>=m.cuotas,f={weekly:4.33,biweekly:2.17,quincenal:2}[m.repeat]||1;
     if(!done){if(m.type=='in')gi+=amt(m,t)*f;else go+=amt(m,t)*f}
     const sub=rl(m)+' · '+m.cat+(m.cuotas?(done?' · ✅ Terminado':` · Pagadas ${paid} de ${m.cuotas} · restan ${mx((m.cuotas-paid)*m.amount)}`):'');
     return`<div class="mv" style="${done?'opacity:.5':''}"><span class="mi">${ci(m.cat)}<span>${m.concept} ${chip(m)}<br><small>${sub}${m.raises?.length?` · ↑ ${mx(m.raises[0].amount)} desde ${m.raises[0].from.slice(8)}/${m.raises[0].from.slice(5,7)}`:''}</small></span></span><span><b class="${m.type=='in'?'g':'r'}">${mx(amt(m,t))}</b> <button class="ib" data-a="ed" data-id="${m.id}">${ic('pen')}</button> <button class="ib" data-a="del" data-id="${m.id}">${ic('trash')}</button></span></div>`}).join('');
@@ -195,7 +195,7 @@ document.addEventListener('click',async ev=>{const el=ev.target.closest('[data-a
  if(a=='th'||a=='md'){PR[a=='th'?'th':'m']=el.dataset.v;save();apply();$('[data-a="cfg"]').click()}
  if(a=='av'){await updateDoc(doc(db,'households',S.hid),{avatars:{...(S.h.avatars||{}),[S.user.uid]:el.dataset.v}});$('[data-a="cfg"]').click()}
  if(a=='qk'){const x=S.qk[+el.dataset.k];$('#fc').value=x.concept;$('#fa').value=x.amount;$('#fk').value=x.cat}
- if(a=='pay'){const m=S.movs.find(x=>x.id==el.dataset.id),dt=el.dataset.d,po=m.paidOn||[],left=S.E.filter(e=>e.d.startsWith(today().slice(0,7))&&e.a<0&&!paid(e));if(!po.includes(dt)&&left.length==1&&left[0].m.id==m.id&&left[0].d==dt){party();toast('¡Todo pagado este mes! 🎉')}await updateDoc(doc(db,'households',S.hid,'movs',m.id),{paidOn:po.includes(dt)?po.filter(x=>x!=dt):[...po,dt]})}
+ if(a=='pay'){const m=S.movs.find(x=>x.id==el.dataset.id),dt=el.dataset.d,po=m.paidOn||[],left=S.E.filter(e=>e.d.startsWith(today().slice(0,7))&&e.a<0&&!paid(e));if(!po.includes(dt)&&left.length==1&&left[0].m.id==m.id&&left[0].d==dt){party();toast('¡Todo pagado este mes! 🎉')}const pat={...(m.paidAt||{})};delete pat[dt];if(!po.includes(dt)&&dt>today()){pat[dt]=today();toast('Adelantado: ya se descontó de tu disponible hoy ✅')}await updateDoc(doc(db,'households',S.hid,'movs',m.id),{paidOn:po.includes(dt)?po.filter(x=>x!=dt):[...po,dt],paidAt:pat})}
  if(a=='gnew'){const n=prompt('Nombre de la meta (ej. Vacaciones)');if(!n)return;const mt=+prompt('¿Cuánto querés juntar? (ARS)');if(!mt)return;await updateDoc(doc(db,'households',S.hid),{goals:[...(S.h.goals||[]),{id:Date.now().toString(36),name:n,target:mt,saved:0}]})}
  if(a=='gadd'){const q=(S.h.goals||[]).find(x=>x.id==el.dataset.id),v=+prompt('¿Cuánto aportás a "'+q.name+'"? (se descuenta de tu saldo)');if(!v)return;await updateDoc(doc(db,'households',S.hid),{goals:S.h.goals.map(x=>x.id==q.id?{...x,saved:x.saved+v}:x)});await addDoc(collection(db,'households',S.hid,'movs'),{type:'out',concept:'Ahorro: '+q.name,amount:v,date:today(),cat:'Ahorro',repeat:'none',cuotas:0,paidOn:[today()],by:S.user.uid,byName:S.user.displayName,createdAt:serverTimestamp()});if(q.saved+v>=q.target){party();toast('¡Meta cumplida! 🏆')}}
  if(a=='gdel'&&confirm('¿Eliminar esta meta? Los aportes ya hechos quedan en tus movimientos.'))await updateDoc(doc(db,'households',S.hid),{goals:S.h.goals.filter(x=>x.id!=el.dataset.id)});
